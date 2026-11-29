@@ -50,7 +50,7 @@
      distinct, while all stay AA-readable on the light-gray code surface.
      Keyword + type stay in the foundational slate family; the rest fan out. */
   --color-code-keyword: #384a56; /* keywords/control flow: dark slate (204°) */
-  --color-code-type: #7c3aed; /* types/constructors: violet (262°) */
+  --color-code-type: #4f4fa0; /* types/constructors: muted indigo (240°) */
   --color-code-func: #0a6b78; /* functions: cyan (187°) */
   --color-code-string: #1a7a34; /* strings: green (136°) */
   --color-code-number: #a94f0d; /* numbers/literals: orange (25°) */

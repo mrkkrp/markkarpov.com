@@ -1313,11 +1313,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1791480931,
-        "narHash": "sha256-H4AzNgx0YiwIsIk5cQDQMh1YxInYwQb28rgr+Cx0zb8=",
+        "lastModified": 1796144060,
+        "narHash": "sha256-CAOGUgpJ5IMQelY0TA8vwsRA+39/z6Txc6LKgZSpiPw=",
         "owner": "mrkkrp",
         "repo": "tilia",
-        "rev": "909cf0dc013891ce56ac25310151f6c376333182",
+        "rev": "7cc0ab322a55d68f8ff3c1941a3e2dee786c43a6",
         "type": "github"
       },
       "original": {

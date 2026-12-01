@@ -32,6 +32,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Development.Shake
 import Development.Shake.FilePath
+
 import Utils (getMatchingFiles, newCache')
 
 -- | A route on the site that can be built. The type variable @i@ is either
@@ -129,7 +130,7 @@ outdir = "_build"
 data WithPage a = WithPage FilePath a
   deriving (Eq, Ord)
 
-instance (ToJSON a) => ToJSON (WithPage a) where
+instance ToJSON a => ToJSON (WithPage a) where
   toJSON (WithPage page' a) =
     case toJSON a of
       Object keyMap ->

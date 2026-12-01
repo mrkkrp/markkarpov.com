@@ -218,12 +218,16 @@ provideSocialUrls v = Trans.bottomUpInlines $ \case
                 social l' = v ^? key "social" . key (Key.fromText field) . l'
                 -- The email field is a bare address in env.yaml, so it needs a
                 -- mailto: scheme; every other social field is already a URL.
-                withScheme = if field == "email" then uriScheme ?~ [scheme|mailto|] else id
+                withScheme =
+                  if field == "email" then uriScheme ?~ [scheme|mailto|] else id
              in case (,) <$> social _String <*> social (_String . getURI) of
                   Nothing -> do
                     Trans.report
                       spn
-                      ("env.yaml has no social account called \"" <> field <> "\"")
+                      ( "env.yaml has no social account called \""
+                          <> field
+                          <> "\""
+                      )
                     return l
                   Just (raw, t) ->
                     return $

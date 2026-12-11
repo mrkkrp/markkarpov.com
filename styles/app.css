@@ -64,6 +64,13 @@
   /* Width of the navbar inner row and the content card (was 720px, widened a
      bit since the card now has its own horizontal padding). */
   --container-content: 800px;
+
+  /* Font stacks, pinned so that Tailwind upgrades cannot change them (4.3
+     put Roboto ahead of the system UI font in its default sans stack). */
+  --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
 }
 
 /* ------------------------------------------------------------------------- */

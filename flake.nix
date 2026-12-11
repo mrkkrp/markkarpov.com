@@ -2,24 +2,30 @@
   description = "Mark Karpov's personal web site";
   inputs = {
     haskellNix = {
-      url = "github:input-output-hk/haskell.nix";
+      url = "github:ican-group/haskell.nix";
       # prevent nix-direnv from fetching stackage
       inputs.stackage.url = "github:input-output-hk/empty-flake";
     };
     nixpkgs.follows = "haskellNix/nixpkgs-unstable";
-    tilia.url = "github:mrkkrp/tilia";
+    # A statically linked release, so that Tilia does not need its own GHC.
+    tilia = {
+      url = "https://github.com/mrkkrp/tilia/releases/download/v0.2.0.0/tilia-0.2.0.0-x86_64-linux.tar.gz";
+      flake = false;
+    };
   };
   outputs = { self, nixpkgs, haskellNix, tilia }:
     let
       system = "x86_64-linux";
-      compiler = "ghc9122";
+      # Must be one of the compilers that haskell.nix CI pushes to
+      # cache.zw3rk.com, or CI will end up building GHC.
+      compiler = "ghc9124";
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfree = true;
       };
       haskellNixPkgs = import nixpkgs {
         inherit system;
-        inherit (haskellNix) config;
+        config = haskellNix.config // { allowUnfree = true; };
         overlays = [ haskellNix.overlay ];
       };
       hsProject = haskellNixPkgs.haskell-nix.cabalProject {
@@ -39,7 +45,7 @@
         }];
       };
       tiliaCheck = target: ''
-        ${tilia.legacyPackages.${system}.ghc9124.tilia}/bin/tilia check ${target} \
+        ${tilia}/tilia check ${target} \
           --build-plan ${hsProject.plan-nix}/plan.json \
           --no-cache \
           --no-downloads \
@@ -200,14 +206,12 @@
     };
   nixConfig = {
     extra-substituters = [
-      "https://cache.iog.io"
+      "https://cache.zw3rk.com"
       "https://markkarpov-sites.cachix.org"
-      "https://tilia.cachix.org"
     ];
     extra-trusted-public-keys = [
-      "hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ="
+      "loony-tools:pr9m4BkM/5/eSTZlkQyRt57Jz7OMBxNSUiMC4FkcNfk="
       "markkarpov-sites.cachix.org-1:tzrAG4NHl/VkbtjotbuQJ7kCSaq/dkzj2IaSUgxo4Gs="
-      "tilia.cachix.org-1:bxzzQCOu9D/Suuzll8oRj2RaOb37KVTsETMiTDMLiJ4="
     ];
   };
 }

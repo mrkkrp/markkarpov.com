@@ -707,14 +707,14 @@
     "tilia": {
       "flake": false,
       "locked": {
-        "lastModified": 1796147437,
-        "narHash": "sha256-qJ9/F7VOaWtxSP4gzgMgBendcWhRrqEnm3nT0mnrLCc=",
+        "lastModified": 1797613629,
+        "narHash": "sha256-4od8bd9pLaCHPx3Net1lwP2qsPCg82IETqk8UQeQE28=",
         "type": "tarball",
-        "url": "https://github.com/mrkkrp/tilia/releases/download/v0.2.0.0/tilia-0.2.0.0-x86_64-linux.tar.gz"
+        "url": "https://github.com/mrkkrp/tilia/releases/download/v0.3.1.0/tilia-0.3.1.0-x86_64-linux.tar.gz"
       },
       "original": {
         "type": "tarball",
-        "url": "https://github.com/mrkkrp/tilia/releases/download/v0.2.0.0/tilia-0.2.0.0-x86_64-linux.tar.gz"
+        "url": "https://github.com/mrkkrp/tilia/releases/download/v0.3.1.0/tilia-0.3.1.0-x86_64-linux.tar.gz"
       }
     }
   },

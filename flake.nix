@@ -9,7 +9,7 @@
     nixpkgs.follows = "haskellNix/nixpkgs-unstable";
     # A statically linked release, so that Tilia does not need its own GHC.
     tilia = {
-      url = "https://github.com/mrkkrp/tilia/releases/download/v0.2.0.0/tilia-0.2.0.0-x86_64-linux.tar.gz";
+      url = "https://github.com/mrkkrp/tilia/releases/download/v0.3.1.0/tilia-0.3.1.0-x86_64-linux.tar.gz";
       flake = false;
     };
   };
@@ -45,12 +45,8 @@
         }];
       };
       tiliaCheck = target: ''
-        ${tilia}/tilia check ${target} \
-          --build-plan ${hsProject.plan-nix}/plan.json \
-          --no-cache \
-          --no-downloads \
-          --must-not-decline
-      '';
+        ${tilia}/tilia check ${target} --no-cache --no-downloads --must-not-decline
+        '';
       hsPkgs = hsProject.hsPkgs;
       mk-com = hsPkgs.markkarpov-com.components.exes.mk-com;
 

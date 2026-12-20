@@ -57,6 +57,8 @@
   --color-code-special: #b4267a; /* operators/symbols: magenta (325°) */
   --color-code-var: #155e91; /* variables/values: same saturated blue as hyperlinks (--color-link) */
   --color-code-comment: #736b62; /* comments: warm gray (32°) */
+  --color-code-error: #b3261e; /* what a parse error points at: red (4°) */
+  --color-code-error-bg: #f6dcd9; /* marker under the offending input */
   --color-code-highlight: #fbf0c0; /* lines the prose points at: a warm marker,
                                       so it reads as an annotation rather than
                                       as one more token color */
@@ -251,7 +253,9 @@
   }
 
   /* Code blocks: a clearly visible light-gray area with padding, a subtle
-     border, rounded corners, and horizontal scrolling for long lines. */
+     border, rounded corners, and horizontal scrolling for long lines. Tabs
+     are 8 columns wide, as in Megaparsec's error messages, not the 4 of
+     Preflight. */
   pre {
     margin-top: 1rem;
     margin-bottom: 1rem;
@@ -260,6 +264,7 @@
     border: 1px solid var(--color-surface-line);
     border-radius: 0.375rem;
     overflow-x: auto;
+    tab-size: 8;
   }
 
   /* A code block with the name of the file it comes from above it, the two
@@ -394,6 +399,28 @@
   .source-code .it { color: var(--color-code-type); }       /* implicit type */
   .source-code .ra { color: var(--color-code-func); }       /* record accessors */
   .source-code .co { color: var(--color-code-comment); font-style: italic; } /* comments */
+
+  /* Parse errors in `megaparsec` code blocks, emitted by the
+     MegaparsecHighlighter module. What the error points at is red: the
+     pointer, the input above it, unexpected items, and fancy messages.
+     Expected items are green, like the literals that a parser matches.
+     Labels, end of input, and indentation are descriptions rather than
+     tokens, and so are italic. */
+  .source-code .mp-prompt { color: var(--color-ink-muted); user-select: none; }
+  .source-code .mp-position { font-weight: 700; }
+  .source-code .mp-gutter { color: var(--color-code-comment); }
+  .source-code .mp-empty { color: var(--color-code-comment); font-style: italic; }
+  .source-code .mp-mark {
+    color: var(--color-code-error);
+    background-color: var(--color-code-error-bg);
+  }
+  .source-code .mp-pointer { color: var(--color-code-error); font-weight: 700; }
+  .source-code .mp-key,
+  .source-code .mp-sep { color: var(--color-ink-muted); }
+  .source-code .mp-unexpected,
+  .source-code .mp-fancy { color: var(--color-code-error); }
+  .source-code .mp-expected { color: var(--color-code-string); }
+  .source-code .mp-desc { font-style: italic; }
 
   /* Lines named by a {2,4-6} specification in a code block's info string,
      emitted by the LineHighlight/Skylighting/GhcSyntaxHighlighter extensions.

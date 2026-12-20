@@ -18,6 +18,7 @@ source-repository head
 library
     exposed-modules:
         Markdown
+        MegaparsecHighlighter
         Post
         Route
         Utils
@@ -32,6 +33,7 @@ library
         aeson >=2,
         base,
         containers,
+        ghc-syntax-highlighter,
         lens,
         lens-aeson >=1.2,
         lucid,

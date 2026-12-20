@@ -38,6 +38,8 @@ import Text.URI qualified as URI
 import Text.URI.Lens (uriPath, uriScheme)
 import Text.URI.QQ (scheme)
 
+import MegaparsecHighlighter (megaparsecHighlighter)
+
 -- | Render a markdown document.
 render :: Value -> Text -> FilePath -> Action (Value, TL.Text)
 render env txt path =
@@ -95,6 +97,7 @@ renderExtensions =
       Ext.linkTarget,
       Ext.mathJax (Just '$'),
       codeFileNames,
+      megaparsecHighlighter,
       Ext.ghcSyntaxHighlighter,
       Ext.skylighting,
       Ext.lineHighlight,

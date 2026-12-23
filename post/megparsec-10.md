@@ -30,7 +30,29 @@ Megaparsec 10 aims to fix.
 ## Lynceus
 
 Megaparsec 10 did not start with new features, it started with addressing
-technical debt.
+technical debt. I wanted version 10 to be faster and use less memory by
+default for most users, but first I needed a robust way to judge what my
+changes did to performance. Like most of my projects Megaparsec used `weigh`
+and `criterion` for benchmarking. I have to admit that I never enjoyed using
+`criterion` because a comprehensive `criterion` benchmark would take a very
+long time to finish and the results were not certain for small differences.
+In practice I'd run `criterion` benchmarks rarely and kind of mistrusted
+them anyway. There is nothing very wrong with `weigh`, except I believe both
+allocations and instructions have to be judged together rather than belong
+to different separate benchmarks.
+
+Fortunately, by the time I started working on Megaparsec 10 I already had a
+solution to benchmarking I was happy with—[Lynceus][lynceus]. That project
+germinated inside Tilia. With Tilia, I wanted to iterate quickly and have
+precise feedback about performance implications of every change, even when I
+ran several agents in parallel. This led to this new framework that both
+measures allocations and retired instructions in user space via
+[perf_events][perf-events] on Linux. Both allocations and instruction counts
+are reproducible to a fraction of a percent and independent of the machine's
+load, so they can be recorded and checked against like a golden test. This
+framework is now released on Hackage as [`lynceus`][lynceus-hackage] and it
+is the mechanism by which I keep performance of all my projects in check. A
+Lynceus benchmark takes one second to run.
 
 ## Performance improvements
 
@@ -57,3 +79,6 @@ TODO
 TODO
 
 [tilia]: https://github.com/mrkkrp/tilia
+[lynceus]: https://github.com/mrkkrp/lynceus
+[lynceus-hackage]: https://hackage.haskell.org/package/lynceus
+[perf-events]: https://en.wikipedia.org/wiki/Perf_%28Linux%29

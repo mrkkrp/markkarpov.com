@@ -30,7 +30,9 @@ Megaparsec 10 aims to fix.
 ## Lynceus
 
 Megaparsec 10 did not start with new features, it started with addressing
-technical debt. I wanted version 10 to be faster and use less memory by
+technical debt. TODO elaborate what else constituted technical debt?
+
+I wanted version 10 to be faster and use less memory by
 default for most users, but first I needed a robust way to judge what my
 changes did to performance. Like most of my projects Megaparsec used `weigh`
 and `criterion` for benchmarking. I have to admit that I never enjoyed using
@@ -54,11 +56,7 @@ framework is now released on Hackage as [`lynceus`][lynceus-hackage] and it
 is the mechanism by which I keep performance of all my projects in check. A
 Lynceus benchmark takes one second to run.
 
-## Performance improvements
-
-TODO
-
-## Parse errors
+## Compatibility and performance
 
 TODO
 
@@ -70,13 +68,34 @@ TODO
 
 TODO
 
-## On AI
+## More on parse errors
 
 TODO
 
 ## Conclusion
 
-TODO
+I have to be frank, none of this would be possible without AI. The main
+constraint is not that I am not clever enough, I simply do not have the time
+anymore. At this stage in my life and career I cannot spend hours and hours
+outside of my paid work in order to get some implementation details right or
+to tune performance to perfection. AI does it and it does it very well—its
+first attempt at a problem is often better than what mine would have been.
+Seriously. In some areas it is spectacular, but in others it is still not
+great. High-level design is not its strong suit, at least not by default. AI
+works best when it is correctly constrained and setting up right constraints
+is a big part of software engineering—that hasn't changed. Another
+interesting aspect of AI is that it tends to pile on top rather than rethink
+and seek simplifications—another reason to stay vigilant while using it.
+
+I understand the tension that the Haskell community has with AI. I think it
+has to do with the kind of people Haskell attracts—people who care about
+their code and take it as a form of art. We humans need something to be
+proud of and it would seem that AI is taking it away from us. My position is
+that for now, at least, that *something* still can be intention and
+judgment, which is what I, as its human maintainer, contributed to
+Megaparsec 10.
+
+Happy parsing!
 
 [tilia]: https://github.com/mrkkrp/tilia
 [lynceus]: https://github.com/mrkkrp/lynceus

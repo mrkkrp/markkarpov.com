@@ -62,16 +62,22 @@ TODO
 
 The same CSV, log, and JSON parsers in Parsec, Attoparsec, Megaparsec, and
 Flatparse, each written the way its library is meant to be used, take this
-long and allocate this much per document of 85–192 KB:
+long and allocate this much on real documents: 8.8 MB of airport codes in
+CSV, 3.3 MB of a web server's access log, and the three JSON documents of
+nativejson-benchmark:
 
 | | Parsec | Attoparsec | Megaparsec | Flatparse |
 |---|---:|---:|---:|---:|
-| CSV, time | 11.0 ms | 1.00 ms | 626 μs | 507 μs |
-| CSV, allocated | 62.2 MB | 7.90 MB | 5.83 MB | 2.83 MB |
-| Log, time | 7.94 ms | 711 μs | 231 μs | 185 μs |
-| Log, allocated | 54.0 MB | 6.52 MB | 2.50 MB | 1.14 MB |
-| JSON, time | 23.7 ms | 4.84 ms | 4.60 ms | 997 μs |
-| JSON, allocated | 149 MB | 28.4 MB | 25.5 MB | 4.13 MB |
+| Airport codes, time | 1.18 s | 239 ms | 147 ms | 98.6 ms |
+| Airport codes, allocated | 4.36 GB | 600 MB | 448 MB | 203 MB |
+| NASA access log, time | 385 ms | 35.1 ms | 19.7 ms | 8.62 ms |
+| NASA access log, allocated | 1.63 GB | 149 MB | 97.7 MB | 27.2 MB |
+| twitter.json, time | 50.5 ms | 6.20 ms | 6.03 ms | 2.07 ms |
+| twitter.json, allocated | 306 MB | 32.1 MB | 30.6 MB | 4.84 MB |
+| canada.json, time | 254 ms | 56.1 ms | 30.6 ms | 23.3 ms |
+| canada.json, allocated | 1.50 GB | 225 MB | 187 MB | 91.3 MB |
+| citm_catalog.json, time | 93.8 ms | 13.6 ms | 13.9 ms | 5.47 ms |
+| citm_catalog.json, allocated | 783 MB | 71.9 MB | 74.4 MB | 12.3 MB |
 
 To see what upgrading costs and gains in practice, I built ten prominent
 packages that depend on Megaparsec with 9.8.3 and with Megaparsec 10, using

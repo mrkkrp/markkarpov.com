@@ -60,6 +60,19 @@ Lynceus benchmark typically takes one second to run.
 
 TODO
 
+The same CSV, log, and JSON parsers in Parsec, Attoparsec, Megaparsec, and
+Flatparse, each written the way its library is meant to be used, take this
+long and allocate this much per document of 85–192 KB:
+
+| | Parsec | Attoparsec | Megaparsec | Flatparse |
+|---|---:|---:|---:|---:|
+| CSV, time | 11.0 ms | 1.00 ms | 626 μs | 507 μs |
+| CSV, allocated | 62.2 MB | 7.90 MB | 5.83 MB | 2.83 MB |
+| Log, time | 7.94 ms | 711 μs | 231 μs | 185 μs |
+| Log, allocated | 54.0 MB | 6.52 MB | 2.50 MB | 1.14 MB |
+| JSON, time | 23.7 ms | 4.84 ms | 4.60 ms | 997 μs |
+| JSON, allocated | 149 MB | 28.4 MB | 25.5 MB | 4.13 MB |
+
 ## Indentation-sensitive parsing, redone
 
 TODO
@@ -74,11 +87,21 @@ TODO
 
 ## Documentation and the tutorial
 
-TODO
+Finally, the documentation has been reviewed and updated to reflect the
+current state of the library, ensure coherence, and to fix certain obsolete
+fragments that I overlooked in the past. Sadly, there were quite a few
+because of the many changes and re-designs the library went through over
+time. This kind of documentation audit is another great fit for AI.
 
 ## Conclusion
 
-I have to be frank, none of this would be possible without AI. The main
+Megaparsec 10 is Parsec-style parsing taken to its logical conclusion. This
+is the biggest and the best release to date. It closes the remaining design
+gaps and should provide good value for both new and existing users in a wide
+range of parsing tasks. I am only sorry that it took so long and there was a
+relatively dry period in Megaparsec's evolution in the last few years!
+
+I have to be frank, this release would be possible without AI. The main
 constraint is not that I am not clever enough, I simply do not have the time
 anymore. At this stage in my life and career I cannot spend hours and hours
 outside of my paid work in order to get some implementation details right or

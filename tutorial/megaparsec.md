@@ -3,7 +3,7 @@ title: Megaparsec tutorial
 desc: A comprehensive tutorial for the Megaparsec parser combinator library.
 date:
   published: February 23, 2019
-  updated: August 2, 2026
+  updated: December 30, 2026
 ---
 
 [Japanese translation][japanese], [Chinese translation][chinese].
@@ -47,11 +47,10 @@ this problem, and note the various trade-offs they make:
   and failure that combinator libraries provide.
 
 * [`megaparsec`][megaparsec] is a fork of `parsec` that has been actively
-  developed in the last few years. The current version tries to find a nice
-  balance between speed, flexibility, and quality of parse errors. As an
-  unofficial successor of `parsec`, it stays conventional and immediately
-  familiar for users who have used that library or who have read `parsec`
-  tutorials.
+  developed in the last few years. It tries to strike a balance between
+  speed, flexibility, and quality of parse errors. As an unofficial
+  successor of `parsec`, it stays conventional and immediately familiar for
+  users who have used that library or who have read `parsec` tutorials.
 
 All of the above are combinator libraries (or, in the case of `Earley`, an
 embedded grammar description) that live inside your Haskell program. A
@@ -62,19 +61,19 @@ companion lexer generator. These tools shine for large, formally specified
 grammars.
 
 It would be impractical to try to cover all these options, and so we will
-focus on `megaparsec`. More precisely, we are going to cover version 10,
+focus on Megaparsec. More precisely, we are going to cover version 10,
 which is the latest major version.
 
 ## `ParsecT` and `Parsec` monads
 
 `ParsecT` is the main parser monad transformer and the central data type in
-`megaparsec`. `ParsecT e s m a` is parametrized like this:
+Megaparsec. `ParsecT e s m a` is parametrized like this:
 
 * `e` is the type of the custom component of error messages. If we do not
   want anything custom (and for now we do not), we just use `Void` from the
   `Data.Void` module.
 
-* `s` is the type of the input stream. `megaparsec` works out of the box with
+* `s` is the type of the input stream. Megaparsec works out of the box with
   `String`, `Seq Char`, strict and lazy `Text`, and strict and lazy
   `ByteString`s. It is also possible to work with custom input streams, such
   as streams of tokens from an external lexer (see
@@ -93,28 +92,27 @@ type Parsec e s a = ParsecT e s Identity a
 
 `Parsec` is simply the non-transformer version of `ParsecT`.
 
-We can also draw an analogy between the monad transformers in `megaparsec`
+We can also draw an analogy between the monad transformers in Megaparsec
 and the MTL monad transformers and classes. Indeed, there is also the
 `MonadParsec` type class, which is similar in its purpose to type classes
 such as `MonadState` and `MonadReader`. We will return to `MonadParsec`
 [later](#the-monadparsec-type-class) and discuss it in more detail.
 
 Speaking of type synonyms, the best way to start writing a parser with
-`megaparsec` is to define a custom type synonym for your parser. This is a
+Megaparsec is to define a custom type synonym for your parser. This is a
 good idea for two reasons:
 
 * It will be easier to add top-level signatures like `Parser Int`, where
-  `Parser` is your parsing monad. Without the signatures, things like `e`
-  will often be ambiguous—it is the flip side of the polymorphic API of the
-  library.
+  `Parser` is your parsing monad. Without the signatures, type variables
+  like `e` will often be ambiguous—it is the flip side of the polymorphic
+  API of the library.
 
 * Working with concrete types that have all type variables fixed helps GHC
   optimize a lot better. GHC cannot do much in terms of optimization if your
-  parsers stay polymorphic. Although the `megaparsec` API is polymorphic, the
-  end user is expected to stick to a concrete type of parsing monad, so
-  inlining and the fact that most functions have their definitions dumped
-  into so-called *interface files* will allow GHC to produce very efficient
-  non-polymorphic code.
+  parsers stay polymorphic. Although the Megaparsec API is polymorphic,
+  the end user is expected to stick to a concrete type of parsing monad,
+  which in combination with inlining typically allows GHC to produce
+  efficient non-polymorphic code.
 
 Let's define a type synonym (typically called `Parser`) like this:
 
@@ -130,12 +128,12 @@ you see `Parser` in this tutorial.
 
 ## Character and binary streams
 
-It has been said that `megaparsec` can work with six types of input stream
+It has been said that Megaparsec can work with six types of input stream
 out of the box: `String`, `Seq Char`, strict and lazy `Text`, and strict and
 lazy `ByteString`s. This is possible because the library makes these types
 instances of the `Stream` type class, which abstracts the functionality that
-every data type should support in order to be used as input to a `megaparsec`
-parser.
+every data type should support in order to be used as input to a
+Megaparsec parser.
 
 A simplified version of `Stream` could look like this:
 
@@ -165,7 +163,7 @@ Note that the type class has two type functions associated with it:
   input stream of type `Text` has `Tokens s ~ Text`: a chunk of `Text` is
   just `Text`. Although the type equality `Tokens s ~ s` often holds, `Tokens
   s` and `s` may differ for custom streams, and so we separate these types in
-  `megaparsec`.
+  Megaparsec.
 
 We can put all the default input streams into a single table like this:
 
@@ -179,7 +177,7 @@ We can put all the default input streams into a single table like this:
 | lazy `ByteString`   | `Word8`   | lazy `ByteString`   |
 
 It is important to get used to the `Token` and `Tokens` type functions,
-because they are ubiquitous in the types of the `megaparsec` API.
+because they are ubiquitous in the types of the Megaparsec API.
 
 You may have noticed that if we group all the default input streams by token
 type, we get two groups:
@@ -190,7 +188,7 @@ type, we get two groups:
 * binary streams, for which `Token s ~ Word8`: strict and lazy
   `ByteString`s.
 
-It turns out that with `megaparsec` it is not necessary to code the same
+It turns out that with Megaparsec it is not necessary to code the same
 parsers for every type of input stream (this is the case, for example, with
 the `attoparsec` library), but we still must have different code for
 different token types:
@@ -254,7 +252,7 @@ into the function returning `Maybe (Token s)` that `token` expects. With
 match, so we pass `Set.empty` as the second argument.
 
 `satisfy` should be understandable; let's see how it works. To play with a
-parser, we need a helper function to run it. For testing in GHCi, `megaparsec`
+parser, we need a helper function to run it. For testing in GHCi, Megaparsec
 provides `parseTest`.
 
 First, let's start GHCi and import some modules:
@@ -780,7 +778,7 @@ consumed some input!
 
 This is done for performance reasons, and because it would make no sense to
 run `bar`, feeding it the leftovers of `foo`, anyway. `bar` wants to be run
-from the same point in the input stream as `foo`. `megaparsec` does not go
+from the same point in the input stream as `foo`. Megaparsec does not go
 back automatically, unlike, for example, `attoparsec`, so we must use a
 primitive called `try` to express our wish to backtrack explicitly. `try p`
 makes it so that if `p` fails after consuming input, `try p` fails as if no
@@ -995,7 +993,7 @@ unexpected '/'
 expecting end of input
 ```
 
-We can now see exactly what is going on inside `megaparsec`:
+We can now see exactly what is going on inside Megaparsec:
 
 * `scheme` matches successfully.
 
@@ -1089,7 +1087,7 @@ unexpected "foo://"
 expecting "data", "file", "ftp", "http", "https", "irc", or "mailto"
 ```
 
-`megaparsec` provides a way to override expected items with something
+Megaparsec provides a way to override expected items with something
 custom, typically called a *label*. This is done with the help of the
 `label` primitive (which has a synonym in the form of the `(<?>)` operator):
 
@@ -1190,7 +1188,7 @@ runParser :: Stream s
 ```
 
 The second argument is just a file name that will be included in the
-generated parse errors; `megaparsec` is not going to read anything from that
+generated parse errors; Megaparsec is not going to read anything from that
 file, because the actual input comes as the third argument of the function.
 
 `runParser` allows us to run the `Parsec` monad which, as we already know, is
@@ -1247,13 +1245,13 @@ the following sections](#parse-errors).
 
 ## The `MonadParsec` type class
 
-All the tools in `megaparsec` work with any instance of the `MonadParsec`
+All the tools in Megaparsec work with any instance of the `MonadParsec`
 type class. The type class abstracts the *primitive combinators*—the
-elementary building blocks of all `megaparsec` parsers, the combinators that
+elementary building blocks of all Megaparsec parsers, the combinators that
 cannot be expressed in terms of other combinators.
 
 Having the primitive combinators in a type class allows `ParsecT`, the
-principal concrete monad transformer of `megaparsec`, to be wrapped in the
+principal concrete monad transformer of Megaparsec, to be wrapped in the
 familiar transformers of the MTL family, achieving different interactions
 between the layers of a monadic stack. To better understand the motivation,
 recall that the order of the layers in a monadic stack matters. If we combine
@@ -1462,7 +1460,7 @@ Indeed, we can lift primitives from the inner instance of `MonadParsec` into
 instance MonadParsec e s m => MonadParsec e s (StateT st m) where …
 ```
 
-`megaparsec` defines instances of `MonadParsec` for `StateT`, `ReaderT`,
+Megaparsec defines instances of `MonadParsec` for `StateT`, `ReaderT`,
 `WriterT`, `RWST`, and `IdentityT`, in their lazy, strict, and CPS
 variants where those exist, so that the user is free to insert the
 transformers inside `ParsecT` or wrap `ParsecT` in those transformers,
@@ -1476,7 +1474,7 @@ tokens—integers, keywords, symbols, etc.—which are easier to parse than the
 raw input directly, or are expected as input to parsers created with parser
 generators. Lexing can be performed in a separate pass with an external tool
 such as `alex` (`Text.Megaparsec.TokenStream` can then turn the tokens it
-produces into a stream for `megaparsec`), but `megaparsec` also provides
+produces into a stream for Megaparsec), but Megaparsec also provides
 functions that should simplify writing a lexer seamlessly, as part of your
 parser.
 
@@ -1582,7 +1580,7 @@ introduce a couple more helpers from `Text.Megaparsec.Char.Lexer`.
 ### Char and string literals
 
 Parsing character and string literals can be tricky because of various
-escaping rules. To make life easier, `megaparsec` provides the `charLiteral`
+escaping rules. To make life easier, Megaparsec provides the `charLiteral`
 parser:
 
 ```haskell
@@ -2397,7 +2395,7 @@ statement, but only with the `else` clause.
 ## Writing efficient parsers
 
 Let's discuss what to try in order to improve the performance of a
-`megaparsec` parser. It should be noted right away that one should always
+Megaparsec parser. It should be noted right away that one should always
 verify any improvement through profiling and benchmarking. That is the only
 way to know whether we are doing the right thing when tuning performance.
 
@@ -2472,7 +2470,7 @@ takeWhile1P Nothing      f = some (satisfy f)
 
 ## Parse errors
 
-Now that we have explored how to use most of the features of `megaparsec`, it
+Now that we have explored how to use most of the features of Megaparsec, it
 is time to learn more about parse errors: how they are defined, how to signal
 them, and how to process them inside a running parser.
 
@@ -2541,7 +2539,7 @@ data ErrorFancy e
 ```
 
 `ErrorFancy` includes a data constructor for one common case that
-`megaparsec` supports out of the box: the use of the `fail` function, which
+Megaparsec supports out of the box: the use of the `fail` function, which
 causes the parser to fail, reporting an arbitrary `String`.
 
 Finally, `ErrorCustom` is a sort of “extension slot” that allows us to embed
@@ -2595,7 +2593,7 @@ For many people who are familiar with simpler parsing libraries such as
 is not everything; we may need to analyze and/or manipulate it. This is where
 `String`s are not very convenient.
 
-Trivial parse errors are usually generated by `megaparsec`, but we can signal
+Trivial parse errors are usually generated by Megaparsec, but we can signal
 any such error ourselves using the `failure` combinator:
 
 ```haskell
@@ -2658,7 +2656,7 @@ data Custom = NotKeyword Text
   deriving (Eq, Show, Ord)
 ```
 
-And tell `megaparsec` how to display it in parse errors:
+And tell Megaparsec how to display it in parse errors:
 
 ```haskell
 instance ShowErrorComponent Custom where
@@ -2728,7 +2726,7 @@ the tokens continue on the next one.
 
 ### Catching parse errors in a running parser
 
-Another useful feature of `megaparsec` is that it is possible to “catch” a
+Another useful feature of Megaparsec is that it is possible to “catch” a
 parse error, alter it in some way, and then re-throw it, [just like with
 exceptions][exceptions]. This is enabled by the `observing` primitive:
 
@@ -2957,7 +2955,7 @@ and `setErrorOffset`, is shown with exactly the expected items it carries.
 
 ### Reporting multiple parse errors
 
-Finally, `megaparsec` allows us to signal several parse errors in a single
+Finally, Megaparsec allows us to signal several parse errors in a single
 run. This may be helpful for end users, because they will be able to fix
 several issues at once and so will need to run your parser fewer times.
 
@@ -3029,7 +3027,7 @@ become more common among users.
 ## Testing Megaparsec parsers
 
 Testing a parser is a practical task most people face sooner or later, so we
-are bound to cover it. The recommended way to test `megaparsec` parsers is by
+are bound to cover it. The recommended way to test Megaparsec parsers is by
 using the [`hspec-megaparsec`][hspec-megaparsec] package. The package adds
 utility expectations such as `shouldParse`, `parseSatisfies`, etc., which work
 with the `hspec` testing framework.
@@ -3079,7 +3077,7 @@ they are rarely used):
       parse myParser "" `shouldFailOn` "bbb"
 ```
 
-With `megaparsec` we want to be precise about the parse errors our parsers
+With Megaparsec we want to be precise about the parse errors our parsers
 produce. To test parse errors there is `shouldFailWith`, which can be used
 like this:
 
@@ -3157,7 +3155,7 @@ Other sources of inspiration are:
 
 ## Working with custom input streams
 
-`megaparsec` can be used to parse any input that is an instance of the
+Megaparsec can be used to parse any input that is an instance of the
 `Stream` type class. In particular, it can parse the tokens that a lexer
 generated with a tool such as `alex` produces, and for this common case the
 `Text.Megaparsec.TokenStream` module provides a ready-made stream.
@@ -3291,7 +3289,7 @@ expecting +
 The underline goes from where the unexpected token starts to where it ends,
 as the positions from the lexer say.
 
-The rest of `megaparsec` works with a `TokenStream` too. `getSourcePos`
+The rest of Megaparsec works with a `TokenStream` too. `getSourcePos`
 returns where the next token starts, and `getEndPos` where the last consumed
 token ends, so the two around a parser give its span in the source. The
 combinators of `Text.Megaparsec.Layout` from the [section about

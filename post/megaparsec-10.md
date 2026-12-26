@@ -54,7 +54,7 @@ are reproducible to a fraction of a percent and independent of the machine's
 load, so they can be recorded and checked against like a golden test. This
 framework is now released on Hackage as [`lynceus`][lynceus-hackage] and it
 is the mechanism by which I keep performance of all my projects in check. A
-Lynceus benchmark takes one second to run.
+Lynceus benchmark typically takes one second to run.
 
 ## Compatibility and performance
 
@@ -69,6 +69,10 @@ TODO
 TODO
 
 ## More on parse errors
+
+TODO
+
+## Documentation and the tutorial
 
 TODO
 

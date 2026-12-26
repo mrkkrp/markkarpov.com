@@ -62,8 +62,8 @@ companion lexer generator. These tools shine for large, formally specified
 grammars.
 
 It would be impractical to try to cover all these options, and so we will
-focus on `megaparsec`. More precisely, we are going to cover version 9, which
-is the version in wide use today.
+focus on `megaparsec`. More precisely, we are going to cover version 10,
+which is the latest major version.
 
 ## `ParsecT` and `Parsec` monads
 
@@ -75,8 +75,10 @@ is the version in wide use today.
   `Data.Void` module.
 
 * `s` is the type of the input stream. `megaparsec` works out of the box with
-  `String`, strict and lazy `Text`, and strict and lazy `ByteString`s. It is
-  also possible to work with custom input streams.
+  `String`, `Seq Char`, strict and lazy `Text`, and strict and lazy
+  `ByteString`s. It is also possible to work with custom input streams, such
+  as streams of tokens from an external lexer (see
+  `Text.Megaparsec.TokenStream`).
 
 * `m` is the inner monad of the `ParsecT` monad transformer.
 
@@ -128,9 +130,9 @@ you see `Parser` in this tutorial.
 
 ## Character and binary streams
 
-It has been said that `megaparsec` can work with five types of input stream
-out of the box: `String`, strict and lazy `Text`, and strict and lazy
-`ByteString`s. This is possible because the library makes these types
+It has been said that `megaparsec` can work with six types of input stream
+out of the box: `String`, `Seq Char`, strict and lazy `Text`, and strict and
+lazy `ByteString`s. This is possible because the library makes these types
 instances of the `Stream` type class, which abstracts the functionality that
 every data type should support in order to be used as input to a `megaparsec`
 parser.
@@ -139,14 +141,16 @@ A simplified version of `Stream` could look like this:
 
 ```haskell
 class Stream s where
-  type Token  s :: *
-  type Tokens s :: *
+  type Token  s :: Type
+  type Tokens s :: Type
   take1_ :: s -> Maybe (Token s, s) -- aka uncons
-  tokensToChunk :: Proxy s -> [Token s] -> Tokens s
+  tokensToChunk :: [Token s] -> Tokens s
 ```
 
 The real definition of `Stream` has more methods, but knowing about them is
-not necessary for using the library.
+not necessary for using the library. Methods such as `tokensToChunk`, whose
+types mention `s` only through `Token` and `Tokens`, take the stream type as
+a type application: `tokensToChunk @Text "foo"`.
 
 Note that the type class has two type functions associated with it:
 
@@ -168,6 +172,7 @@ We can put all the default input streams into a single table like this:
 | `s`                 | `Token s` | `Tokens s`          |
 |---------------------|-----------|---------------------|
 | `String`            | `Char`    | `String`            |
+| `Seq Char`          | `Char`    | `Seq Char`          |
 | strict `Text`       | `Char`    | strict `Text`       |
 | lazy `Text`         | `Char`    | lazy `Text`         |
 | strict `ByteString` | `Word8`   | strict `ByteString` |
@@ -179,8 +184,8 @@ because they are ubiquitous in the types of the `megaparsec` API.
 You may have noticed that if we group all the default input streams by token
 type, we get two groups:
 
-* character streams, for which `Token s ~ Char`: `String` and strict/lazy
-  `Text`,
+* character streams, for which `Token s ~ Char`: `String`, `Seq Char`, and
+  strict/lazy `Text`,
 
 * binary streams, for which `Token s ~ Word8`: strict and lazy
   `ByteString`s.
@@ -212,7 +217,7 @@ parse a `Token s`:
 token :: MonadParsec e s m
   => (Token s -> Maybe a)
     -- ^ Matching function for the token to parse
-  -> Set (ErrorItem (Token s))
+  -> Set (ErrorItem 'Expected (Token s))
      -- ^ Expected items (in case of an error)
   -> m a
 ```
@@ -224,7 +229,9 @@ token, and so the primitive fails.
 
 The second argument is a `Set` (from the `containers` package) that contains
 all the expected `ErrorItem`s to be displayed to the user in case of failure.
-We will explore the `ErrorItem` type in detail when we discuss parse errors.
+The `'Expected` index of `ErrorItem` marks them as expected items, as
+opposed to unexpected ones. We will explore the `ErrorItem` type in detail
+when we discuss parse errors.
 
 To better understand how `token` works, let's look at some definitions from
 the `Text.Megaparsec` module, which contains, among other things, some
@@ -370,18 +377,20 @@ chunk :: MonadParsec e s m
   -> m (Tokens s)
 chunk = tokens (==)
 
--- from "Text.Megaparsec.Char" and "Text.Megaparsec.Byte":
-string' :: (MonadParsec e s m, Data.CaseInsensitive.FoldCase (Tokens s))
+-- from "Text.Megaparsec.Char":
+string' :: forall e s m. (MonadParsec e s m, Token s ~ Char)
   => Tokens s
   -> m (Tokens s)
-string' = tokens ((==) `on` Data.CaseInsensitive.mk)
+string' = tokens ((==) `on` (map (toLower . toUpper) . chunkToTokens @s))
 ```
 
-Both match fixed chunks of input: `chunk` (which has type-constrained
-synonyms called `string` in `Text.Megaparsec.Byte` and
-`Text.Megaparsec.Char`) case-sensitively, and `string'`
-case-insensitively. For case-insensitive matching the `case-insensitive`
-package is used, hence the `FoldCase` constraint.
+Both match fixed chunks of input: `chunk` (which has synonyms called
+`string` in `Text.Megaparsec.Byte` and `Text.Megaparsec.Char`)
+case-sensitively, and `string'` case-insensitively. `string'` considers two
+characters equal when `toLower . toUpper` maps them to the same character,
+hence the `Token s ~ Char` constraint. Its counterpart in
+`Text.Megaparsec.Byte` requires `Token s ~ Word8` and folds the case of
+ASCII and Latin-1 letters.
 
 Let's try to use the new combinators:
 
@@ -393,7 +402,7 @@ Let's try to use the new combinators:
 1:1:
   |
 1 | bar
-  | ^
+  | ^^^
 unexpected "bar"
 expecting "foo"
 
@@ -407,7 +416,7 @@ expecting "foo"
 1:1:
   |
 1 | FoZ
-  | ^
+  | ^^^
 unexpected "FoZ"
 expecting "foo"
 ```
@@ -478,8 +487,9 @@ things. Equipped with an associative operator that has an identity, we get a
 monoid on applicative functors, expressed in Haskell via the `Alternative`
 type class. The [`parser-combinators`][parser-combinators] package provides
 quite a few abstract combinators built on the concepts of `Applicative` and
-`Alternative`. The `Text.Megaparsec` module re-exports them from
-`Control.Applicative.Combinators`.
+`Alternative`. The `Text.Megaparsec` module re-exports their versions for
+monads from `Control.Monad.Combinators`, whose `many` and `some` clash with
+the functions of the same names from `Control.Applicative`.
 
 One of the most common combinators is called `many`. It allows us to run a
 given parser *zero* or more times:
@@ -543,7 +553,7 @@ can write:
 
 module Main (main) where
 
-import Control.Applicative
+import Control.Applicative hiding (many, some)
 import Control.Monad
 import Data.Text (Text)
 import Data.Void
@@ -579,7 +589,7 @@ expecting "data", "file", "ftp", "http", "https", "irc", or "mailto"
 1:1:
   |
 1 | dat
-  | ^
+  | ^^^
 unexpected "dat"
 expecting "data", "file", "ftp", "http", "https", "irc", or "mailto"
 
@@ -711,7 +721,7 @@ Uri {uriScheme = SchemeMailto}
 1:1:
   |
 1 | foo:
-  | ^
+  | ^^^^
 unexpected "foo:"
 expecting "data", "file", "ftp", "http", "https", "irc", or "mailto"
 ```
@@ -953,25 +963,29 @@ Then let's try running `pUri` on that unfortunate input again:
 scheme> IN: "https://mark:@example.com"
 scheme> MATCH (COK): "https"
 scheme> VALUE: SchemeHttps
+scheme> HINTS: []
 
 user> IN: "mark:@example.com"
 user> MATCH (EOK): <EMPTY>
 user> VALUE: Nothing
+user> HINTS: []
 
 host> IN: "mark:@example.com"
 host> MATCH (COK): "mark"
 host> VALUE: "mark"
+host> HINTS: ['.',alphanumeric character]
 
 port> IN: ":@example.com"
 port> MATCH (CERR): ':'
 port> ERROR:
-port> 1:14:
+port> offset=13:
 port> unexpected '@'
 port> expecting integer
 
 auth> IN: "//mark:@example.com"
 auth> MATCH (EOK): <EMPTY>
 auth> VALUE: Nothing
+auth> HINTS: []
 
 1:7:
   |
@@ -1002,6 +1016,13 @@ We can now see exactly what is going on inside `megaparsec`:
 * The `auth` parser returns `Nothing` because it could not parse anything.
   Now `eof` demands that we have reached the end of input, but that is not the
   case, so we get the final error message.
+
+The `HINTS` line shows, for a parser that succeeds, the items it would
+also have accepted at the position where it stopped: `host` would have
+taken more alphanumeric characters or dots. Should parsing fail at that
+same position, these items are added to the expected items of the
+error—this is where `'.'` and `alphanumeric character` came from in the
+error message at the end of the previous section.
 
 What to do? This is an example of a situation where wrapping large portions of
 code in `try` may make parse errors worse. Let us take another look at the
@@ -1063,7 +1084,7 @@ get when we try to use an unrecognized scheme?
 1:1:
   |
 1 | foo://example.com
-  | ^
+  | ^^^^^^
 unexpected "foo://"
 expecting "data", "file", "ftp", "http", "https", "irc", or "mailto"
 ```
@@ -1084,7 +1105,7 @@ pUri = do
 1:1:
   |
 1 | foo://example.com
-  | ^
+  | ^^^^^^
 unexpected "foo://"
 expecting valid scheme
 ```
@@ -1161,8 +1182,8 @@ Traditionally, the “default” function for running a parser from your program
 has been `parse`. But `parse` is actually a synonym for `runParser`:
 
 ```haskell
-runParser
-  :: Parsec e s a -- ^ Parser to run
+runParser :: Stream s
+  => Parsec e s a -- ^ Parser to run
   -> String     -- ^ Name of source file
   -> s          -- ^ Input for parser
   -> Either (ParseErrorBundle s e) a
@@ -1194,14 +1215,32 @@ tab width to some non-standard value (the default is `8`). As an example, here
 is the type signature of `runParser'`:
 
 ```haskell
-runParser'
-  :: Parsec e s a -- ^ Parser to run
+runParser' :: Stream s
+  => Parsec e s a -- ^ Parser to run
   -> State s e  -- ^ Initial state
   -> (State s e, Either (ParseErrorBundle s e) a)
 ```
 
-Modifying `State` manually is advanced usage of the library, and we are not
-going to describe it here.
+Instead of filling in all the fields of `State` and `PosState` by hand
+(both of them gained fields in Megaparsec 10: `stateHints` and
+`pstateLayout`), start from what `initialState` from
+`Text.Megaparsec.State` builds out of a file name and the input, and
+change only what you need:
+
+```haskell
+import Text.Megaparsec.State (initialState)
+
+parseWithTabWidth
+  :: Pos               -- ^ Tab width
+  -> Parser a          -- ^ Parser to run
+  -> String            -- ^ Name of source file
+  -> Text              -- ^ Input for parser
+  -> Either (ParseErrorBundle Text Void) a
+parseWithTabWidth w p file input = snd (runParser' p s)
+  where
+    s0 = initialState file input
+    s  = s0 { statePosState = (statePosState s0) { pstateTabWidth = w } }
+```
 
 If you are wondering what `ParseErrorBundle` is, we'll discuss it in [one of
 the following sections](#parse-errors).
@@ -1423,10 +1462,12 @@ Indeed, we can lift primitives from the inner instance of `MonadParsec` into
 instance MonadParsec e s m => MonadParsec e s (StateT st m) where …
 ```
 
-`megaparsec` defines instances of `MonadParsec` for all the MTL monad
-transformers, so that the user is free to insert the transformers inside
-`ParsecT` or wrap `ParsecT` in those transformers, achieving different kinds
-of interaction between the layers of a monadic stack.
+`megaparsec` defines instances of `MonadParsec` for `StateT`, `ReaderT`,
+`WriterT`, `RWST`, and `IdentityT`, in their lazy, strict, and CPS
+variants where those exist, so that the user is free to insert the
+transformers inside `ParsecT` or wrap `ParsecT` in those transformers,
+achieving different kinds of interaction between the layers of a monadic
+stack.
 
 ## Lexing
 
@@ -1434,8 +1475,10 @@ of interaction between the layers of a monadic stack.
 tokens—integers, keywords, symbols, etc.—which are easier to parse than the
 raw input directly, or are expected as input to parsers created with parser
 generators. Lexing can be performed in a separate pass with an external tool
-such as `alex`, but `megaparsec` also provides functions that should simplify
-writing a lexer seamlessly, as part of your parser.
+such as `alex` (`Text.Megaparsec.TokenStream` can then turn the tokens it
+produces into a stream for `megaparsec`), but `megaparsec` also provides
+functions that should simplify writing a lexer seamlessly, as part of your
+parser.
 
 There are two lexer modules: `Text.Megaparsec.Char.Lexer` for character
 streams and `Text.Megaparsec.Byte.Lexer` for byte streams. We will be using
@@ -1592,11 +1635,11 @@ present.
 ### Numbers
 
 Finally, a very common need is parsing numbers. For integral numbers, there
-are three helpers that can parse values in decimal, octal, and hexadecimal
-representation:
+are four helpers that can parse values in binary, octal, decimal, and
+hexadecimal representation:
 
 ```haskell
-decimal, octal, hexadecimal
+binary, octal, decimal, hexadecimal
   :: (MonadParsec e s m, Token s ~ Char, Num a) => m a
 ```
 
@@ -1617,7 +1660,7 @@ integer = lexeme L.decimal
 1 | 12a
   |   ^
 unexpected 'a'
-expecting end of input or the rest of integer
+expecting digit or end of input
 ```
 
 `scientific` accepts integer and fractional grammars, while `float` accepts
@@ -1799,7 +1842,7 @@ To use `makeExprParser` we need to provide it with a term parser and an
 operator table:
 
 ```haskell
-makeExprParser :: MonadParsec e s m
+makeExprParser :: MonadPlus m
   => m a               -- ^ Term parser
   -> [[Operator m a]]  -- ^ Operator table, see 'Operator'
   -> m a               -- ^ Resulting expression parser
@@ -1861,6 +1904,7 @@ data Operator m a -- N.B.
   | InfixR  (m (a -> a -> a)) -- ^ Right-associative infix
   | Prefix  (m (a -> a))      -- ^ Prefix
   | Postfix (m (a -> a))      -- ^ Postfix
+  | TernR   (m (m (a -> a -> a -> a))) -- ^ Right-associative ternary
 
 operatorTable :: [[Operator Parser Expr]]
 operatorTable =
@@ -1906,7 +1950,7 @@ Division (Product (Var "a") (Var "b")) (Int 2)
 1 | a * (b $ 2)
   |        ^
 unexpected '$'
-expecting ')' or operator
+expecting ')', '*', '+', '-', or '/'
 ```
 
 The documentation for the `Control.Monad.Combinators.Expr` module contains
@@ -1915,122 +1959,95 @@ good idea to read it as well.
 
 ## Indentation-sensitive parsing
 
-The `Text.Megaparsec.Char.Lexer` module contains tools that should be
-helpful when parsing indentation-sensitive grammars. We are going to review
-the available combinators first, and then put them to use by writing an
-indentation-sensitive parser.
+The `Text.Megaparsec.Layout` module implements the *offside rule* that Peter
+Landin introduced in [The Next 700 Programming Languages][next-700]: a
+construct continues as long as the lines that follow its first token are
+indented further than that token. We are going to review the combinators of
+the module first, and then put them to use by writing a couple of
+indentation-sensitive parsers.
 
-### `nonIndented` and `indentBlock`
+### The offside rule and its combinators
 
-Let's start with the simplest thing—`nonIndented`:
-
-```haskell
-nonIndented :: (TraversableStream s, MonadParsec e s m)
-  => m ()              -- ^ How to consume indentation (white space)
-  -> m a               -- ^ Inner parser
-  -> m a
-```
-
-It allows us to make sure that its inner parser consumes input that is *not*
-indented. It is part of the model behind high-level parsing of
-indentation-sensitive input. We state that there are top-level items that are
-not indented and that all indented tokens are directly or indirectly children
-of those top-level definitions. In `megaparsec`, we do not need any additional
-state to express this. Since indentation is always relative, our idea is to
-explicitly tie together the parsers for reference tokens and indented tokens,
-thus defining an indentation-sensitive grammar via a pure combination of
-parsers.
-
-So, how do we define a parser for an indented block? Let's take a look at the
-signature of `indentBlock`:
+`Text.Megaparsec.Layout` is intended to be imported qualified:
 
 ```haskell
-indentBlock :: (TraversableStream s, MonadParsec e s m, Token s ~ Char)
-  => m ()              -- ^ How to consume indentation (white space)
-  -> m (IndentOpt m a b) -- ^ How to parse “reference” token
-  -> m a
+import qualified Text.Megaparsec.Layout as Layout
 ```
 
-First, we specify how to consume indentation. An important thing to note here
-is that this space-consuming parser *must* consume newlines as well, while
-tokens (the reference token and the indented tokens) should not normally
-consume newlines after them.
-
-As you can see, the second argument allows us to parse the reference token and
-return a data structure that tells `indentBlock` what to do next. There are
-several options:
+The module checks the offside rule before every token, so every token parser
+should be wrapped in `Layout.onside`. The easiest way to achieve that is to
+do it in `lexeme`:
 
 ```haskell
-data IndentOpt m a b
-  = IndentNone a
-    -- ^ Parse no indented tokens, just return the value
-  | IndentMany (Maybe Pos) ([b] -> m a) (m b)
-    -- ^ Parse many indented tokens (possibly zero), use given indentation
-    -- level (if 'Nothing', use level of the first indented token); the
-    -- second argument tells how to get the final result, and the third
-    -- argument describes how to parse an indented token
-  | IndentSome (Maybe Pos) ([b] -> m a) (m b)
-    -- ^ Just like 'IndentMany', but requires at least one indented token to
-    -- be present
+sc :: Parser ()
+sc = L.space space1 lineComment empty
+
+lexeme :: Parser a -> Parser a
+lexeme = L.lexeme sc . Layout.onside
 ```
 
-We can change our mind and parse no indented tokens, we can parse *many*
-(that is, possibly zero) indented tokens, or we can require *at least one*
-such token. We can either allow `indentBlock` to detect the indentation level
-of the first indented token and use that, or specify the indentation level
-manually.
+Note that there is just one space consumer and that it consumes newlines.
+We do not need to keep track of where newlines may appear: the positions of
+the tokens are all that matters.
+
+The rest of the module is a handful of combinators:
+
+* `Layout.item p` parses an *item*: a construct whose tokens must start to
+  the right of its first token whenever they begin a line. A line that
+  starts further to the right continues the item, while a line that starts
+  at the column of the item's first token or to the left of it does not.
+
+* `Layout.block p` parses one or more items aligned at the column of the
+  first one, wrapping `p` in `Layout.item`. The block ends as soon as an
+  item is not followed by a line that starts at the block's column. The
+  result is a `NonEmpty` list.
+
+* `Layout.clause p` parses a clause of the current item, such as `else`,
+  whose first token may begin a line at the item's own column.
+
+* `Layout.exempt p` lifts the offside rule of the enclosing items, which is
+  what we want between brackets.
+
+* `Layout.atLineStart` tells whether the next token begins a line.
+
+A token that breaks the rule is reported as unexpected, and the indentation
+it should have becomes one of the expected items of the error message, as we
+will see shortly.
 
 ### Parsing a simple indented list
 
-Let's parse a simple indented list of some items. We begin with the import
-section:
+Let's parse a list of items: a header followed by items that are indented
+relative to it. We begin with the import section:
 
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TupleSections     #-}
 
 module Main (main) where
 
-import Control.Applicative hiding (some)
-import Control.Monad (void)
+import Control.Applicative hiding (many, some)
+import Data.Foldable (toList)
 import Data.Text (Text)
 import Data.Void
 import Text.Megaparsec
 import Text.Megaparsec.Char
 import qualified Text.Megaparsec.Char.Lexer as L
+import qualified Text.Megaparsec.Layout as Layout
 
 type Parser = Parsec Void Text
 ```
 
-We will need two kinds of space consumer: one that consumes newlines, `scn`,
-and one that does not, `sc` (here it actually only parses spaces and tabs):
+The space consumer and `lexeme` are as above. Just for fun, we allow line
+comments that start with `#`:
 
 ```haskell
 lineComment :: Parser ()
 lineComment = L.skipLineComment "#"
 
-scn :: Parser ()
-scn = L.space space1 lineComment empty
-
 sc :: Parser ()
-sc = L.space (void $ some (char ' ' <|> char '\t')) lineComment empty
+sc = L.space space1 lineComment empty
 
 lexeme :: Parser a -> Parser a
-lexeme = L.lexeme sc
-```
-
-Just for fun, we allow line comments that start with `#`.
-
-`pItemList` is a top-level form that is itself a combination of a reference
-token (the list header) and indented tokens (the list items), so:
-
-```haskell
-pItemList :: Parser (String, [String]) -- header and list items
-pItemList = L.nonIndented scn (L.indentBlock scn p)
-  where
-    p = do
-      header <- pItem
-      return (L.IndentMany Nothing (return . (header, )) pItem)
+lexeme = L.lexeme sc . Layout.onside
 ```
 
 For our purposes, an item is a sequence of alphanumeric characters and
@@ -2041,7 +2058,20 @@ pItem :: Parser String
 pItem = lexeme (some (alphaNumChar <|> char '-')) <?> "list item"
 ```
 
-Let's load the code into GHCi and try it with the help of the built-in
+The list as a whole is an item that consists of the header and a block of
+items, which may be absent:
+
+```haskell
+pItemList :: Parser (String, [String]) -- header and list items
+pItemList = Layout.item $ do
+  header <- pItem
+  items <- option [] (toList <$> Layout.block pItem)
+  return (header, items)
+```
+
+Since the list is an item, the items must start to the right of the header,
+and since they form a block, they must be aligned with one another. Let's
+load the code into GHCi and try it with the help of the built-in
 `parseTest`:
 
 ```
@@ -2056,28 +2086,18 @@ expecting list item
 λ> parseTest (pItemList <* eof) "something"
 ("something",[])
 
-λ> parseTest (pItemList <* eof) "  something"
-1:3:
-  |
-1 |   something
-  |   ^
-incorrect indentation (got 3, should be equal to 1)
-
 λ> parseTest (pItemList <* eof) "something\none\ntwo\nthree"
 2:1:
   |
 2 | one
   | ^
 unexpected 'o'
-expecting end of input
+expecting end of input or indentation greater than 1
 ```
 
-Remember that we are using the `IndentMany` option, so empty lists are OK; on
-the other hand, the built-in combinator `space` has hidden the phrase
-“expecting more space” from error messages, so this error message is
-perfectly reasonable.
-
-Let's continue:
+The last error message tells us exactly what is wrong: either the input
+should end there or the next token should be indented further than the
+header. Let's continue:
 
 ```
 λ> parseTest (pItemList <* eof) "something\n  one\n    two\n  three"
@@ -2085,30 +2105,43 @@ Let's continue:
   |
 3 |     two
   |     ^
-incorrect indentation (got 5, should be equal to 3)
+unexpected 't'
+expecting end of input or indentation equal to 3
 
 λ> parseTest (pItemList <* eof) "something\n  one\n  two\n three"
 4:2:
   |
 4 |  three
   |  ^
-incorrect indentation (got 2, should be equal to 3)
+unexpected 't'
+expecting end of input or indentation equal to 3
 
 λ> parseTest (pItemList <* eof) "something\n  one\n  two\n  three"
 ("something",["one","two","three"])
 ```
 
-Let's replace `IndentMany` with `IndentSome` and `Nothing` with `Just (mkPos
-5)` (indentation levels are counted from 1, so this will require 4 spaces
-before the indented items):
+In the first example `two` is indented further than `one`, so it would
+continue the item `one` if items could consist of more than one token. They
+cannot, so the block of items ends before `two`, which can be neither
+another item nor the end of input.
+
+A block may also start in the middle of a line, in which case the items
+that follow align with its first item:
+
+```
+λ> parseTest (pItemList <* eof) "something one\n          two\n          three"
+("something",["one","two","three"])
+```
+
+If we want at least one item, we can use the result of `Layout.block`
+directly instead of wrapping it with `option []`:
 
 ```haskell
 pItemList :: Parser (String, [String])
-pItemList = L.nonIndented scn (L.indentBlock scn p)
-  where
-    p = do
-      header <- pItem
-      return (L.IndentSome (Just (mkPos 5)) (return . (header, )) pItem)
+pItemList = Layout.item $ do
+  header <- pItem
+  items <- Layout.block pItem
+  return (header, toList items)
 ```
 
 Now:
@@ -2119,42 +2152,30 @@ Now:
   |
 2 | <empty line>
   | ^
-incorrect indentation (got 1, should be greater than 1)
+unexpected end of input
+expecting list item
 
 λ> parseTest (pItemList <* eof) "something\n  one"
-2:3:
-  |
-2 |   one
-  |   ^
-incorrect indentation (got 3, should be equal to 5)
-
-λ> parseTest (pItemList <* eof) "something\n    one"
 ("something",["one"])
 ```
 
-The first message may be a bit surprising, but `megaparsec` knows that there
-must be at least one item in the list, so it checks the indentation level;
-it is 1, which is incorrect, so it reports it.
-
 ### Nested indented list
 
-Let's allow list items to have subitems. For this we will need a new parser,
-`pComplexItem`:
+Let's allow list items to have subitems. The new parser, `pComplexItem`, is
+just like the previous version of `pItemList`:
 
 ```haskell
 pComplexItem :: Parser (String, [String])
-pComplexItem = L.indentBlock scn p
-  where
-    p = do
-      header <- pItem
-      return (L.IndentMany Nothing (return . (header, )) pItem)
+pComplexItem = Layout.item $ do
+  header <- pItem
+  items <- option [] (toList <$> Layout.block pItem)
+  return (header, items)
 
 pItemList :: Parser (String, [(String, [String])])
-pItemList = L.nonIndented scn (L.indentBlock scn p)
-  where
-    p = do
-      header <- pItem
-      return (L.IndentSome Nothing (return . (header, )) pComplexItem)
+pItemList = Layout.item $ do
+  header <- pItem
+  items <- Layout.block pComplexItem
+  return (header, toList items)
 ```
 
 If we feed something like this:
@@ -2182,55 +2203,196 @@ Right
   )
 ```
 
-This demonstrates how this approach scales to nested indented constructs
-without requiring additional state.
+Blocks nest without any additional state, and when a line is misplaced, the
+error message lists every indentation that would have been fine:
 
-### Adding line folds
+```
+λ> parseTest (pItemList <* eof) "first-chapter\n  paragraph-one\n      note-A\n     note-B\n"
+4:6:
+  |
+4 |      note-B
+  |      ^
+unexpected 'n'
+expecting end of input or indentation equal to 3 or 7
+```
 
-A *line fold* consists of several elements that can be put on one line or on
-several lines as long as the indentation level of the subsequent items is
-greater than the indentation level of the first item.
+### Line folds
 
-Let's make use of another helper called `lineFold`:
+A *line fold* consists of several elements that can be put on one line or
+on several lines as long as the subsequent lines are indented further than
+its start. This is exactly what an item is, so all we need to do is to let
+an item consist of several words:
+
+```haskell
+pLineFold :: Parser String
+pLineFold = Layout.item (unwords <$> some pItem)
+```
+
+and use it for the subitems in `pComplexItem`:
 
 ```haskell
 pComplexItem :: Parser (String, [String])
-pComplexItem = L.indentBlock scn p
-  where
-    p = do
-      header <- pItem
-      return (L.IndentMany Nothing (return . (header, )) pLineFold)
-
-pLineFold :: Parser String
-pLineFold = L.lineFold scn $ \sc' ->
-  let ps = some (alphaNumChar <|> char '-') `sepBy1` try sc' -- (1)
-  in unwords <$> ps <* scn -- (2)
+pComplexItem = Layout.item $ do
+  header <- pItem
+  items <- option [] (toList <$> Layout.block pLineFold)
+  return (header, items)
 ```
 
-`lineFold` works like this: we give it a space consumer that accepts newlines,
-`scn`, and it gives back a special space consumer, `sc'`, that we can use in
-the callback to consume space between the elements of the line fold.
+`some pItem` stops as soon as the next word begins a line at the column of
+the line fold or to the left of it, because `Layout.onside` in `lexeme`
+rejects such a word. If we feed this:
 
-Why use `try sc'` on line (1) and `scn` on line (2)? The situation is the
-following:
+```
+first-chapter
+  paragraph-one
+      note-A is long
+        and continues here
+      note-B
+  paragraph-two
+    note-1 note-2
+```
 
-* The components of a line fold can only be more indented than its start.
-* `sc'` consumes white space, including newlines, in such a way that after
-  consuming white space the column number is greater than the initial column.
-* To stop, `sc'` should encounter the opposite situation; that is, the column
-  number after consumption should be less than or equal to the initial
-  column. At that point it fails without consuming input (thanks to `try`),
-  and `scn` is used to pick up the white space before the new thing that will
-  start at that column.
-* The `sc'` we used previously already probed the white space with a space
-  consumer that consumes newlines. So it is only logical to consume newlines
-  when picking up trailing white space too. This is why `scn`, and not `sc`,
-  is used on line (2).
+into our parser, we will get:
 
-*EXERCISE: Playing with the final version of our parser is left as an exercise
-for the reader. You can create “items” that consist of multiple words, and as
-long as they are line-folded they will be parsed and concatenated with a
-single space between them.*
+```
+Right
+  ( "first-chapter"
+  , [ ("paragraph-one", ["note-A is long and continues here","note-B"])
+    , ("paragraph-two", ["note-1 note-2"])
+    ]
+  )
+```
+
+### Clauses, brackets, and suites
+
+Programming languages add a few twists. Let's write a parser for a tiny
+Python-like language with assignments and `if` statements whose suites are
+either indented blocks or single statements on the same line, with an
+optional `else` clause aligned with its `if`, and with lists that can span
+lines:
+
+```haskell
+data Stmt
+  = Assign String Value
+  | If String [Stmt] (Maybe [Stmt])
+  deriving (Show)
+
+data Value = Name String | List [Value]
+  deriving (Show)
+```
+
+Besides `lexeme`, we need a couple more lexer helpers:
+
+```haskell
+symbol :: Text -> Parser Text
+symbol = lexeme . string
+
+keyword :: Text -> Parser Text
+keyword k = lexeme (string k <* notFollowedBy alphaNumChar)
+
+pName :: Parser String
+pName = lexeme (some letterChar) <?> "name"
+```
+
+Lists are where `Layout.exempt` comes in: between brackets the elements may
+be placed anywhere, so the offside rule of the enclosing statement should
+not apply there. Note that the closing bracket is inside `exempt` too, since
+it may well start at the first column:
+
+```haskell
+pValue :: Parser Value
+pValue = Name <$> pName <|> List <$> pList
+  where
+    pList =
+      symbol "[" *> Layout.exempt (pValue `sepBy` symbol "," <* symbol "]")
+```
+
+A statement will be an item, since `Layout.block` wraps it in one. The
+`else` clause begins a line at the column of its `if`, which would normally
+end the item, so we wrap it in `Layout.clause`:
+
+```haskell
+pStmt :: Parser Stmt
+pStmt =
+  choice
+    [ If
+        <$> (keyword "if" *> pName <* symbol ":")
+        <*> pSuite
+        <*> optional (Layout.clause (keyword "else" *> symbol ":" *> pSuite)),
+      Assign <$> pName <* symbol "=" <*> pValue
+    ]
+```
+
+A suite is a block when it starts on a new line and a single statement
+otherwise, which `Layout.atLineStart` lets us tell apart:
+
+```haskell
+pSuite :: Parser [Stmt]
+pSuite = do
+  newLine <- Layout.atLineStart
+  if newLine
+    then toList <$> Layout.block pStmt
+    else pure <$> pStmt
+
+pProgram :: Parser [Stmt]
+pProgram = sc *> (toList <$> Layout.block pStmt) <* eof
+```
+
+If we feed this program:
+
+```
+x = a
+if c:
+  y = [a,
+b]
+  if d: z = b
+else:
+  w = c
+v = d
+```
+
+into `pProgram`, we will get:
+
+```
+Right
+  [ Assign "x" (Name "a")
+  , If "c"
+      [ Assign "y" (List [Name "a",Name "b"])
+      , If "d" [Assign "z" (Name "b")] Nothing
+      ]
+      (Just [Assign "w" (Name "c")])
+  , Assign "v" (Name "d")
+  ]
+```
+
+Let's try a few more inputs in GHCi:
+
+```
+λ> parseTest pProgram "if c: x = a\nelse: x = b\n"
+[If "c" [Assign "x" (Name "a")] (Just [Assign "x" (Name "b")])]
+
+λ> parseTest pProgram "x = a\n  y = b\n"
+2:3:
+  |
+2 |   y = b
+  |   ^
+unexpected 'y'
+expecting end of input or indentation equal to 1
+
+λ> parseTest pProgram "if c:\n    x = a\n  y = b\n"
+3:3:
+  |
+3 |   y = b
+  |   ^
+unexpected 'y'
+expecting "else", end of input, or indentation equal to 1 or 5
+```
+
+The last message is worth a closer look. `y` begins a line at column 3,
+which is not the column of the suite (5), nor the column of the top-level
+statements (1), so it can start neither a statement of the suite nor a new
+statement. It is to the right of `if`, though, so it may continue the `if`
+statement, but only with the `else` clause.
 
 ## Writing efficient parsers
 
@@ -2320,10 +2482,13 @@ The `ParseError` type is defined like this:
 
 ```haskell
 data ParseError s e
-  = TrivialError Int (Maybe (ErrorItem (Token s))) (Set (ErrorItem (Token s)))
+  = TrivialError
+      Int
+      (Maybe (ErrorItem 'Unexpected (Token s)))
+      (Set (ErrorItem 'Expected (Token s)))
     -- ^ Trivial errors, generated by Megaparsec's machinery. The data
-    -- constructor includes the offset of error, unexpected token (if any),
-    -- and expected tokens.
+    -- constructor includes the offset of error, unexpected item (if any),
+    -- and expected items.
   | FancyError Int (Set (ErrorFancy e))
     -- ^ Fancy, custom errors.
 ```
@@ -2340,38 +2505,44 @@ unexpected item and a (possibly empty) collection of expected items, or a
 `ErrorItem` is defined as:
 
 ```haskell
-data ErrorItem t
-  = Tokens (NonEmpty t)      -- ^ Non-empty stream of tokens
-  | Label (NonEmpty Char)    -- ^ Label (cannot be empty)
-  | EndOfInput               -- ^ End of input
+data ErrorItem (p :: Polarity) t where
+  -- | Non-empty stream of tokens
+  Tokens :: NonEmpty t -> ErrorItem p t
+  -- | Label (cannot be empty)
+  Label :: NonEmpty Char -> ErrorItem p t
+  -- | End of input
+  EndOfInput :: ErrorItem p t
+  -- | Indentation that the next token should have
+  Indentation :: ErrorIndentation -> ErrorItem 'Expected t
+
+data Polarity = Expected | Unexpected
+
+data ErrorIndentation
+  = IndentationGreaterThan Pos -- ^ A column greater than the given one
+  | IndentationEqualTo Pos     -- ^ The given column
 ```
 
 `NonEmpty` is a type for non-empty lists; it comes from
-`Data.List.NonEmpty`. And here is `ErrorFancy`:
+`Data.List.NonEmpty`. `ErrorItem` is indexed by its `Polarity`: an
+unexpected item has the type `ErrorItem 'Unexpected t` and an expected one
+has the type `ErrorItem 'Expected t` (writing these types requires the
+`DataKinds` extension). `Tokens`, `Label`, and `EndOfInput` can be of
+either polarity, but `Indentation`, the indentation that the next token
+should have, can only be expected. `Text.Megaparsec.Layout` uses it to
+report tokens that break the offside rule. And here is `ErrorFancy`:
 
 ```haskell
 data ErrorFancy e
   = ErrorFail String
     -- ^ 'fail' has been used in parser monad
-  | ErrorIndentation Ordering Pos Pos
-    -- ^ Incorrect indentation error: desired ordering between reference
-    -- level and actual level, reference indentation level, actual
-    -- indentation level
   | ErrorCustom e
     -- ^ Custom error data, can be conveniently disabled by indexing
     -- 'ErrorFancy' by 'Void'
 ```
 
-`ErrorFancy` includes data constructors for two common cases that
-`megaparsec` supports out of the box:
-
-* Use of the `fail` function, which causes the parser to fail, reporting an
-  arbitrary `String`.
-
-* Indentation-related issues, which we saw in a previous section. Since we
-  provide tools for working with indentation-sensitive grammars out of the
-  box, we need a way to store well-typed information about problems with
-  indentation.
+`ErrorFancy` includes a data constructor for one common case that
+`megaparsec` supports out of the box: the use of the `fail` function, which
+causes the parser to fail, reporting an arbitrary `String`.
 
 Finally, `ErrorCustom` is a sort of “extension slot” that allows us to embed
 arbitrary data into the `ErrorFancy` type. When we do not need any custom data
@@ -2429,8 +2600,8 @@ any such error ourselves using the `failure` combinator:
 
 ```haskell
 failure :: MonadParsec e s m
-  => Maybe (ErrorItem (Token s)) -- ^ Unexpected item (if any)
-  -> Set (ErrorItem (Token s)) -- ^ Expected items
+  => Maybe (ErrorItem 'Unexpected (Token s)) -- ^ Unexpected item (if any)
+  -> Set (ErrorItem 'Expected (Token s)) -- ^ Expected items
   -> m a
 ```
 
@@ -2454,25 +2625,25 @@ expecting 'a' or 'b'
 Unlike the `fail`-based approach, trivial parse errors are easy to
 pattern-match on, inspect, and modify.
 
+It is often handy to wrap `failure` in a helper. For example, this is how
+`Text.Megaparsec.Layout` reports a token that breaks the offside rule:
+
+```haskell
+misindented :: MonadParsec e s m => Token s -> ErrorIndentation -> m a
+misindented t i =
+  failure (Just (Tokens (t :| []))) (Set.singleton (Indentation i))
+```
+
+When several indentations are expected at the same offset,
+`errorBundlePretty` renders them as one item, as in “expecting indentation
+equal to 1, 5, or greater than 9”.
+
 For fancy errors we correspondingly have the `fancyFailure` combinator:
 
 ```haskell
 fancyFailure :: MonadParsec e s m
   => Set (ErrorFancy e) -- ^ Fancy error components
   -> m a
-```
-
-With `fancyFailure`, it is often desirable to define a helper like the one
-we have in the lexer modules instead of calling `fancyFailure` directly:
-
-```haskell
-incorrectIndent :: MonadParsec e s m
-  => Ordering  -- ^ Desired ordering between reference level and actual level
-  -> Pos               -- ^ Reference indentation level
-  -> Pos               -- ^ Actual indentation level
-  -> m a
-incorrectIndent ord ref actual = fancyFailure . Set.singleton $
-  ErrorIndentation ord ref actual
 ```
 
 As an example of adding a custom parse error component to your parser, let's
@@ -2548,6 +2719,13 @@ errorBundlePretty
 
 In 99% of cases this is the only function you will need.
 
+It quotes the line on which each error starts and underlines the
+unexpected tokens or, for a fancy error, as many tokens as
+`errorComponentLen` returns for its custom component (1 by default). The
+underline ends where the last of these tokens ends, so tabs and wide
+characters are taken into account, and it runs past the end of the line if
+the tokens continue on the next one.
+
 ### Catching parse errors in a running parser
 
 Another useful feature of `megaparsec` is that it is possible to “catch” a
@@ -2570,6 +2748,7 @@ observing :: MonadParsec e s m
 Here is a complete program demonstrating typical usage of `observing`:
 
 ```haskell
+{-# LANGUAGE DataKinds         #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TypeApplications  #-}
 
@@ -2587,8 +2766,8 @@ import qualified Data.Set as Set
 data Custom
   = TrivialWithLocation
     [String] -- position stack
-    (Maybe (ErrorItem Char))
-    (Set (ErrorItem Char))
+    (Maybe (ErrorItem 'Unexpected Char))
+    (Set (ErrorItem 'Expected Char))
   | FancyWithLocation
     [String] -- position stack
     (ErrorFancy Void) -- Void, because we do not want to allow to nest Customs
@@ -2617,8 +2796,6 @@ inside location p = do
     Left (FancyError _ xs) -> do
       let f (ErrorFail msg) = ErrorCustom $
             FancyWithLocation [location] (ErrorFail msg)
-          f (ErrorIndentation ord rlvl alvl) = ErrorCustom $
-            FancyWithLocation [location] (ErrorIndentation ord rlvl alvl)
           f (ErrorCustom (TrivialWithLocation ps us es)) = ErrorCustom $
             TrivialWithLocation (location:ps) us es
           f (ErrorCustom (FancyWithLocation ps cs)) = ErrorCustom $
@@ -2659,15 +2836,17 @@ in foo, in bar
 Thus, the feature can be used to attach location labels to parse errors, or
 indeed to define *regions* in which parse errors are processed in some way.
 The idiom is quite useful, so there is even a non-primitive helper called
-`region`, defined in terms of the `observing` primitive:
+`region`. Leaving out how it saves and restores the delayed errors and hints
+that its documentation mentions, it is defined in terms of the `observing`
+primitive like this:
 
 ```haskell
 -- | Specify how to process 'ParseError's that happen inside of this
 -- wrapper. This applies to both normal and delayed 'ParseError's.
 --
--- As a side-effect of the implementation the inner computation will start
--- with empty collection of delayed errors and they will be updated and
--- “restored” on the way out of 'region'.
+-- As a side effect of the implementation, the inner computation will start
+-- with an empty collection of delayed errors and no hints, and they will be
+-- updated and “restored” on the way out of 'region'.
 
 region :: MonadParsec e s m
   => (ParseError s e -> ParseError s e)
@@ -2699,8 +2878,8 @@ functions we have seen so far are defined in terms of `parseError`:
 ```haskell
 failure
   :: MonadParsec e s m
-  => Maybe (ErrorItem (Token s)) -- ^ Unexpected item (if any)
-  -> Set (ErrorItem (Token s)) -- ^ Expected items
+  => Maybe (ErrorItem 'Unexpected (Token s)) -- ^ Unexpected item (if any)
+  -> Set (ErrorItem 'Expected (Token s)) -- ^ Expected items
   -> m a
 failure us ps = do
   o <- getOffset
@@ -2771,6 +2950,11 @@ withPredicate4 f msg p = do
     else parseError (FancyError o (Set.singleton (ErrorFail msg)))
 ```
 
+Hints, however, are added only to errors reported at the offset where they
+were collected, that is, at the current offset. A trivial error that you
+report with `parseError` at another offset, or move there with `region`
+and `setErrorOffset`, is shown with exactly the expected items it carries.
+
 ### Reporting multiple parse errors
 
 Finally, `megaparsec` allows us to signal several parse errors in a single
@@ -2783,15 +2967,15 @@ that is known to be good. This is accomplished by using the `withRecovery`
 primitive:
 
 ```haskell
--- | @'withRecovery' r p@ allows continue parsing even if parser @p@
--- fails. In this case @r@ is called with the actual 'ParseError' as its
--- argument. Typical usage is to return a value signifying failure to
+-- | @'withRecovery' r p@ allows us to continue parsing even if the parser
+-- @p@ fails. In this case @r@ is called with the actual 'ParseError' as
+-- its argument. Typical usage is to return a value signifying failure to
 -- parse this particular object and to consume some part of the input up
 -- to the point where the next object starts.
 --
--- Note that if @r@ fails, original error message is reported as if
--- without 'withRecovery'. In no way recovering parser @r@ can influence
--- error messages.
+-- Note that if @r@ fails, the original error message is reported as if
+-- 'withRecovery' had not been used. If @r@ succeeds, the hints of both
+-- @r@ and the original error are kept.
 
 withRecovery
   :: (ParseError s e -> m a) -- ^ How to recover from failure
@@ -2821,8 +3005,8 @@ registerParseError :: MonadParsec e s m => ParseError s e -> m ()
 
 registerFailure
   :: MonadParsec e s m
-  => Maybe (ErrorItem (Token s)) -- ^ Unexpected item (if any)
-  -> Set (ErrorItem (Token s)) -- ^ Expected items
+  => Maybe (ErrorItem 'Unexpected (Token s)) -- ^ Unexpected item (if any)
+  -> Set (ErrorItem 'Expected (Token s)) -- ^ Expected items
   -> m ()
 
 -- | Like 'fancyFailure', but for delayed 'ParseError's.
@@ -2928,7 +3112,8 @@ us instead use the `err` helper:
   token”.
 
 *EXERCISE: Familiarize yourself with `errFancy`, which is used to construct
-fancy parse errors.*
+fancy parse errors, and with `eindentGT` and `eindentEQ`, which construct
+expected indentations.*
 
 Finally, it is possible to test what part of the input remains unconsumed
 after parsing, using `failsLeaving` and `succeedsLeaving`:
@@ -2945,25 +3130,27 @@ initial parser state and return its final state (this is what allows us to
 check the leftovers of the input stream after parsing):
 
 ```haskell
-runParser'
-  :: Parsec e s a      -- ^ Parser to run
+runParser' :: Stream s
+  => Parsec e s a      -- ^ Parser to run
   -> State s e         -- ^ Initial state
   -> (State s e, Either (ParseErrorBundle s e) a)
 
-runParserT' :: Monad m
+runParserT' :: (Monad m, Stream s)
   => ParsecT e s m a   -- ^ Parser to run
   -> State s e         -- ^ Initial state
   -> m (State s e, Either (ParseErrorBundle s e) a)
 ```
 
-The `initialState` function takes the input stream and returns the initial
-state with that input stream and other record fields filled with their
-default values.
+The `initialState` function from `Test.Hspec.Megaparsec` takes the input
+stream and returns the initial state with that input stream and other
+record fields filled with their default values. Unlike `initialState` from
+`Text.Megaparsec.State`, it takes no file name.
 
-Other sources of inspiration for using `hspec-megaparsec` are:
+Other sources of inspiration are:
 
-* [Megaparsec's own test suite][megaparsec-tests] is written using
-  `hspec-megaparsec`.
+* [Megaparsec's own test suite][megaparsec-tests], which defines its own
+  `shouldParse`, `shouldFailWith`, `succeedsLeaving`, and `failsLeaving` in
+  `Test.Hspec.Megaparsec.AdHoc` instead of depending on `hspec-megaparsec`.
 
 * The [toy test suite][hspec-megaparsec-tests] that comes with
   `hspec-megaparsec` itself.
@@ -2971,25 +3158,25 @@ Other sources of inspiration for using `hspec-megaparsec` are:
 ## Working with custom input streams
 
 `megaparsec` can be used to parse any input that is an instance of the
-`Stream` type class. This means that it may be used in conjunction with a
-lexing tool such as `alex`.
+`Stream` type class. In particular, it can parse the tokens that a lexer
+generated with a tool such as `alex` produces, and for this common case the
+`Text.Megaparsec.TokenStream` module provides a ready-made stream.
+
+### Parsing tokens from an external lexer
 
 So as not to digress from our main topic by presenting how a stream of tokens
-could be generated with `alex`, we will assume it has the following form:
+could be generated with `alex`, we will assume that our tokens look like
+this:
 
 ```haskell
 {-# LANGUAGE LambdaCase        #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RecordWildCards   #-}
-{-# LANGUAGE TypeFamilies      #-}
 
 module Main (main) where
 
-import Data.List.NonEmpty (NonEmpty (..))
-import Data.Proxy
 import Data.Void
 import Text.Megaparsec
-import qualified Data.List          as DL
+import Text.Megaparsec.TokenStream
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Set           as Set
 
@@ -3003,114 +3190,26 @@ data MyToken
   deriving (Eq, Ord, Show)
 ```
 
-To report parse errors, though, we need a way to know each token's starting
-position, ending position, and length, so let's add `WithPos`:
+A lexer that drops white space, as lexers normally do, produces each token
+together with the positions where it starts and ends. Those positions, along
+with the source text for showing offending lines in error messages, are all
+that `tokenStream` needs:
 
 ```haskell
-data WithPos a = WithPos
-  { startPos :: SourcePos
-  , endPos :: SourcePos
-  , tokenLength :: Int
-  , tokenVal :: a
-  } deriving (Eq, Ord, Show)
+tokenStream :: Text -> [(SourcePos, t, SourcePos)] -> TokenStream t
 ```
 
-Then we can have a data type for our stream:
+The end of a token is the position right after its last character. With the
+`posn` wrapper of `alex`, for example, a token starts at its `AlexPn` and,
+unless it spans lines, ends as many columns later as its text is long.
+
+Error messages show tokens with the `showTokens` method of the
+`VisualStream` type class, so we write an instance for the stream of our
+tokens:
 
 ```haskell
-data MyStream = MyStream
-  { myStreamInput :: String -- for showing offending lines
-  , unMyStream :: [WithPos MyToken]
-  }
-```
-
-Next, we need to make `MyStream` an instance of the `Stream` type class.
-This requires the `TypeFamilies` language extension because we want to
-define the associated type functions `Token` and `Tokens`:
-
-```haskell
-instance Stream MyStream where
-  type Token  MyStream = WithPos MyToken
-  type Tokens MyStream = [WithPos MyToken]
-  -- …
-```
-
-`Stream`, `VisualStream`, and `TraversableStream` are documented in the
-`Text.Megaparsec.Stream` module. Here we go straight to defining the
-methods:
-
-```haskell
-instance Stream MyStream where
-  type Token  MyStream = WithPos MyToken
-  type Tokens MyStream = [WithPos MyToken]
-
-  tokenToChunk Proxy x = [x]
-  tokensToChunk Proxy xs = xs
-  chunkToTokens Proxy = id
-  chunkLength Proxy = length
-  chunkEmpty Proxy = null
-  take1_ (MyStream _ []) = Nothing
-  take1_ (MyStream str (t:ts)) = Just
-    ( t
-    , MyStream (drop (tokensLength pxy (t:|[])) str) ts
-    )
-  takeN_ n (MyStream str s)
-    | n <= 0    = Just ([], MyStream str s)
-    | null s    = Nothing
-    | otherwise =
-        let (x, s') = splitAt n s
-        in case NE.nonEmpty x of
-          Nothing -> Just (x, MyStream str s')
-          Just nex -> Just (x, MyStream (drop (tokensLength pxy nex) str) s')
-  takeWhile_ f (MyStream str s) =
-    let (x, s') = DL.span f s
-    in case NE.nonEmpty x of
-      Nothing -> (x, MyStream str s')
-      Just nex -> (x, MyStream (drop (tokensLength pxy nex) str) s')
-
-instance VisualStream MyStream where
-  showTokens Proxy = DL.intercalate " "
-    . NE.toList
-    . fmap (showMyToken . tokenVal)
-  tokensLength Proxy xs = sum (tokenLength <$> xs)
-
-instance TraversableStream MyStream where
-  reachOffset o PosState {..} =
-    ( Just (prefix ++ restOfLine)
-    , PosState
-        { pstateInput = MyStream
-            { myStreamInput = postStr
-            , unMyStream = post
-            }
-        , pstateOffset = max pstateOffset o
-        , pstateSourcePos = newSourcePos
-        , pstateTabWidth = pstateTabWidth
-        , pstateLinePrefix = prefix
-        }
-    )
-    where
-      prefix =
-        if sameLine
-          then pstateLinePrefix ++ preLine
-          else preLine
-      sameLine = sourceLine newSourcePos == sourceLine pstateSourcePos
-      newSourcePos =
-        case post of
-          [] -> case unMyStream pstateInput of
-            [] -> pstateSourcePos
-            xs -> endPos (last xs)
-          (x:_) -> startPos x
-      (pre, post) = splitAt (o - pstateOffset) (unMyStream pstateInput)
-      (preStr, postStr) = splitAt tokensConsumed (myStreamInput pstateInput)
-      preLine = reverse . takeWhile (/= '\n') . reverse $ preStr
-      tokensConsumed =
-        case NE.nonEmpty pre of
-          Nothing -> 0
-          Just nePre -> tokensLength pxy nePre
-      restOfLine = takeWhile (/= '\n') postStr
-
-pxy :: Proxy MyStream
-pxy = Proxy
+instance VisualStream (TokenStream MyToken) where
+  showTokens = unwords . NE.toList . fmap showMyToken
 
 showMyToken :: MyToken -> String
 showMyToken = \case
@@ -3122,42 +3221,23 @@ showMyToken = \case
   CloseParen -> ")"
 ```
 
-More background information about the `Stream` type class (and why it looks
-like this) can be found in [this blog post][more-speed-more-power]. Note that
-in version 9 of `megaparsec`, certain methods of `Stream` were moved to the
-`VisualStream` and `TraversableStream` classes to make it easier to define
-instances of `Stream` for certain custom input streams.
-
-Now we can define `Parser` for our custom stream:
+Now we can define `Parser` for our stream:
 
 ```haskell
-type Parser = Parsec Void MyStream
+type Parser = Parsec Void (TokenStream MyToken)
 ```
 
-The next step is to define basic parsers on top of the `token` and (if it
-makes sense) `tokens` primitives. For the streams that are supported out of
-the box we have the `Text.Megaparsec.Byte` and `Text.Megaparsec.Char`
-modules, but if we are to work with custom tokens, we need custom helpers.
+For the streams that are supported out of the box we have the
+`Text.Megaparsec.Byte` and `Text.Megaparsec.Char` modules, but if we are to
+work with custom tokens, we write the basic parsers on top of the primitives
+ourselves. The tokens of a `TokenStream` carry no positions, so `single`
+already matches a given token, and `token` can turn a token into a value:
 
 ```haskell
-liftMyToken :: MyToken -> WithPos MyToken
-liftMyToken myToken = WithPos pos pos 0 myToken
-  where
-    pos = initialPos ""
-
-pToken :: MyToken -> Parser MyToken
-pToken c = token test (Set.singleton . Tokens . nes . liftMyToken $ c)
-  where
-    test (WithPos _ _ _ x) =
-      if x == c
-        then Just x
-        else Nothing
-    nes x = x :| []
-
 pInt :: Parser Int
 pInt = token test Set.empty <?> "integer"
   where
-    test (WithPos _ _ _ (Int n)) = Just n
+    test (Int n) = Just n
     test _ = Nothing
 ```
 
@@ -3167,24 +3247,25 @@ Finally, let us have a test parser that parses a sum:
 pSum :: Parser (Int, Int)
 pSum = do
   a <- pInt
-  _ <- pToken Plus
+  _ <- single Plus
   b <- pInt
   return (a, b)
 ```
 
-And an example input for it:
+And an example input for it, as a lexer could produce it from `5 + 6`:
 
 ```haskell
-exampleStream :: MyStream
-exampleStream = MyStream
-  "5 + 6"
-  [ at 1 1 (Int 5)
-  , at 1 3 Plus         -- (1)
-  , at 1 5 (Int 6)
-  ]
+exampleStream :: TokenStream MyToken
+exampleStream =
+  tokenStream
+    "5 + 6"
+    [ at 1 1 (Int 5)
+    , at 1 3 Plus         -- (1)
+    , at 1 5 (Int 6)
+    ]
   where
-    at  l c = WithPos (at' l c) (at' l (c + 1)) 2
-    at' l c = SourcePos "" (mkPos l) (mkPos c)
+    at l c t = (pos l c, t, pos l (c + 1))
+    pos l c = SourcePos "" (mkPos l) (mkPos c)
 ```
 
 Let's try it:
@@ -3194,21 +3275,55 @@ Let's try it:
 (5,6)
 ```
 
-If we change `Plus` on line (1) to `Div`, we will get the correct parse
-error:
+If we change `Plus` on line (1) to `Div` and the source text to `5 / 6`, we
+will get the correct parse error:
 
 ```
 λ> parseTest (pSum <* eof) exampleStream
 1:3:
   |
-1 | 5 + 6
-  |   ^^
+1 | 5 / 6
+  |   ^
 unexpected /
 expecting +
 ```
 
-In other words, we now have a fully functional parser that parses a custom
-stream.
+The underline goes from where the unexpected token starts to where it ends,
+as the positions from the lexer say.
+
+The rest of `megaparsec` works with a `TokenStream` too. `getSourcePos`
+returns where the next token starts, and `getEndPos` where the last consumed
+token ends, so the two around a parser give its span in the source. The
+combinators of `Text.Megaparsec.Layout` from the [section about
+indentation-sensitive parsing](#indentationsensitive-parsing) work
+unchanged, as long as token parsers are wrapped in `Layout.onside`. A
+complete example with a lexer generated by `alex` and an
+indentation-sensitive grammar can be found in
+[megaparsec-10-examples][megaparsec-10-examples].
+
+### Other custom streams
+
+If the input is something else, we can make it an instance of the type
+classes from the `Text.Megaparsec.Stream` module ourselves:
+
+* `Stream` defines how to take tokens from the input. A stream whose chunks
+  are lists of tokens only needs to define `take1_`, since the other methods
+  have defaults that suit it, although faster versions of `takeN_` and
+  `takeWhile_` may be worth writing.
+
+* `VisualStream` defines how to show tokens in error messages.
+
+* `TraversableStream` defines how to find the source position of an offset
+  and the line to quote in error messages. A stream of tokens that leaves
+  out the white space between them should also define `reachOffsetEnd`,
+  which returns where the input before an offset ends: `getEndPos` and
+  `Text.Megaparsec.Layout` rely on it.
+
+The methods whose types mention the stream only through `Token s` or `Tokens
+s` take the stream type as a type application, as in `chunkLength @s`;
+before version 10 they took a `Proxy s` argument instead. More background
+information about the `Stream` type class (and why it looks like this) can
+be found in [this blog post][more-speed-more-power].
 
 [japanese]: https://haskell.e-bigmoon.com/posts/2019/07-14-megaparsec-tutorial.html
 [chinese]: https://blog.yzyzsun.me/megaparsec/
@@ -3225,9 +3340,11 @@ stream.
 [ast]: https://en.wikipedia.org/wiki/Abstract_syntax_tree
 [more-speed-more-power]: https://markkarpov.com/post/megaparsec-more-speed-more-power.html
 [more-speed-more-power-hope]: https://markkarpov.com/post/megaparsec-more-speed-more-power.html#there-is-hope
-[megaparsec-tests]: https://github.com/mrkkrp/megaparsec/tree/master/megaparsec-tests/tests
+[megaparsec-tests]: https://github.com/mrkkrp/megaparsec/tree/master/tests
 [hspec-megaparsec-tests]: https://github.com/mrkkrp/hspec-megaparsec/blob/master/tests/Main.hs
 [exceptions]: /tutorial/exceptions.html
+[next-700]: https://doi.org/10.1145/365230.365257
+[megaparsec-10-examples]: https://github.com/mrkkrp/megaparsec-10-examples
 
 ***
 

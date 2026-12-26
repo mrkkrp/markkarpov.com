@@ -200,10 +200,15 @@ different token types:
 
 These modules contain two similar sets of helper parsers such as:
 
-| Name | `Text.Megaparsec.Char` | `Text.Megaparsec.Byte`
-|------|---- |----|
-| `newline` | `(MonadParsec e s m, Token s ~ Char) => m (Token s)` | `(MonadParsec e s m, Token s ~ Word8) => m (Token s)` |
-| `eol` | `(MonadParsec e s m, Token s ~ Char) => m (Tokens s)` | `(MonadParsec e s m, Token s ~ Word8) => m (Tokens s)` |
+```haskell
+-- Text.Megaparsec.Char
+newline :: (MonadParsec e s m, Token s ~ Char) => m (Token s)
+eol     :: (MonadParsec e s m, Token s ~ Char) => m (Tokens s)
+
+-- Text.Megaparsec.Byte
+newline :: (MonadParsec e s m, Token s ~ Word8) => m (Token s)
+eol     :: (MonadParsec e s m, Token s ~ Word8) => m (Tokens s)
+```
 
 Let's introduce a couple of primitives on which these modules are built, so
 that we understand the tools we are going to use.
@@ -376,19 +381,19 @@ chunk :: MonadParsec e s m
 chunk = tokens (==)
 
 -- from "Text.Megaparsec.Char":
-string' :: forall e s m. (MonadParsec e s m, Token s ~ Char)
+string' :: (MonadParsec e s m, Token s ~ Char)
   => Tokens s
   -> m (Tokens s)
-string' = tokens ((==) `on` (map (toLower . toUpper) . chunkToTokens @s))
+string' = tokens ((==) `on` foldCase)
 ```
 
 Both match fixed chunks of input: `chunk` (which has synonyms called
 `string` in `Text.Megaparsec.Byte` and `Text.Megaparsec.Char`)
-case-sensitively, and `string'` case-insensitively. `string'` considers two
-characters equal when `toLower . toUpper` maps them to the same character,
-hence the `Token s ~ Char` constraint. Its counterpart in
-`Text.Megaparsec.Byte` requires `Token s ~ Word8` and folds the case of
-ASCII and Latin-1 letters.
+case-sensitively, and `string'` case-insensitively. Here `foldCase` maps
+every character `c` of a chunk to `toLower (toUpper c)`, so that chunks that
+differ only in case become equal, hence the `Token s ~ Char` constraint. Its
+counterpart in `Text.Megaparsec.Byte` requires `Token s ~ Word8` and folds
+the case of ASCII and Latin-1 letters.
 
 Let's try to use the new combinators:
 
@@ -419,8 +424,9 @@ unexpected "FoZ"
 expecting "foo"
 ```
 
-OK, we can match a single token and a chunk of input. The next step is to
-learn how to combine these building blocks to write more interesting parsers.
+Okay, we can match a single token and a chunk of input. The next step is to
+learn how to combine these building blocks to write more interesting
+parsers.
 
 ## Monadic and applicative syntax
 

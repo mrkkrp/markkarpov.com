@@ -73,6 +73,41 @@ long and allocate this much per document of 85–192 KB:
 | JSON, time | 23.7 ms | 4.84 ms | 4.60 ms | 997 μs |
 | JSON, allocated | 149 MB | 28.4 MB | 25.5 MB | 4.13 MB |
 
+To see what upgrading costs and gains in practice, I built ten prominent
+packages that depend on Megaparsec with 9.8.3 and with Megaparsec 10, using
+GHC 9.14.2, and measured their parsers with Lynceus. MMark, stache, and
+modern-uri come with Lynceus benchmarks; for the others I added one that
+parses real inputs (the Dhall Prelude and test suites, nixpkgs, Dockerfiles,
+TOML and Org files, and a sample hledger journal) as well as truncated
+copies of them, so that error paths count too. The table shows how many
+lines of each library had to change and how allocations and retired
+instructions changed, as the geometric mean over the benchmarks that parse:
+
+| Package | Lines changed | Allocations | Instructions |
+|---|---:|---:|---:|
+| Dhall 1.42.3 | 0 | −3.6% | −18.2% |
+| hledger-lib 2.0 | +9 −28 | −10.8% | −8.0% |
+| MMark 0.1.0.2 | +18 −26 | −12.0% | −14.2% |
+| stache 2.5.0 | +1 −1 | −40.4% | −22.3% |
+| modern-uri 1.0.0.0 | 0 | −5.6% | +0.4% |
+| nixfmt 1.5.0 | 0 | −2.1% | −12.7% |
+| language-docker 16.0.1 | +4 −4 | −8.9% | −18.4% |
+| tomland 1.3.3.3 | 0 | −32.3% | −27.2% |
+| toml-reader 0.3.0.0 | 0 | −12.0% | −9.9% |
+| org-mode 2.1.0 | 0 | −17.2% | −12.9% |
+
+The changes were: building `State` and `PosState` by updating
+`initialState` and `initialPosState` instead of with record syntax, since
+both types have new fields (hledger-lib, MMark; most of the lines removed
+from hledger-lib are CPP for Megaparsec versions before 8 that this made
+unnecessary); `sourceColumn <$> getSourcePos` instead of the removed
+`indentLevel` (MMark, stache); type applications instead of `Proxy` for
+`showTokens` and the new polarity index of `ErrorItem` (MMark); and `string`
+around string literals used as parsers, since `ParsecT` is no longer an
+instance of `IsString` (language-docker). The one regression is in
+modern-uri, which rejects malformed input such as an invalid IPv6 address
+with up to 93% more instructions; that is why its mean is slightly positive.
+
 ## Indentation-sensitive parsing, redone
 
 TODO
